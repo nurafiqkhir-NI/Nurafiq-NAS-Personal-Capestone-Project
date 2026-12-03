@@ -1,4 +1,5 @@
 # Personal Home NAS Capstone Project
+# NAS-Home-Setup-Nurafiq-Capestone-Project
 
 A beginner-friendly, documented build of a home file server using a **Raspberry Pi 5**, **OpenMediaVault**, a **MAIWO dual-bay USB 3.0 SATA enclosure**, and a **Seagate IronWolf 2 TB HDD**.
 
