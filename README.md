@@ -1,4 +1,4 @@
-# Nurafiq-NAS-Personal-Capestone-Project
+# Nurafiq-NAS-Home-Setup-Personal-Capestone-Project
 
 Creating a NAS mini project for the Nurafiq-Ika house.
 
