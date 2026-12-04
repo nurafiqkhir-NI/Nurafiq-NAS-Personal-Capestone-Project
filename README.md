@@ -1,167 +1,107 @@
+# Personal Home NAS Capstone Project
 # NAS-Home-Setup-Nurafiq-Capestone-Project
 
-Creating a NAS mini project for the Nurafiq-Ika house.
+A beginner-friendly, documented build of a home file server using a **Raspberry Pi 5**, **OpenMediaVault**, a **MAIWO dual-bay USB 3.0 SATA enclosure**, and a **Seagate IronWolf 2 TB HDD**.
 
-## Planned hardware
+This repository is intended as a practical reference for people learning how to build a small home NAS. It explains the design in plain language, includes conceptual diagrams, and records what is planned versus what has actually been tested.
 
-- Raspberry Pi with 4 GB RAM, a suitable power supply, and wired Ethernet.
-- Seagate IronWolf or Exos 2 TB 3.5-inch SATA hard drive.
-- MAIWO dual-bay SATA-to-USB enclosure with its own power supply.
-- A microSD card for the operating system.
+> **Project status:** Planning and hardware selection documented. Installation and validation are not yet marked complete. Treat uncompleted steps as a learning plan, not a proven installation recipe.
 
-Check the exact Pi, drive, and enclosure specifications before buying: verify
-USB 3 support, 3.5-inch drive compatibility, power requirements, and the
-enclosure's supported disk modes. Active cooling is recommended for the Pi.
-One 2 TB drive provides about 1.82 TiB before filesystem overhead.
+## Start here if you are new to NAS
 
-## Single-drive setup
+A **NAS (Network Attached Storage)** is a small computer that shares files with authorised devices over your home network. Think of it as a shared storage cabinet that your laptop and phone can access without plugging the hard drive into each device.
 
-These steps use Raspberry Pi OS Lite and Samba for file sharing. They assume a
-new, empty HDD and a local home network. Commands run on the Pi unless noted.
+Read the [Beginner's Guide](docs/07-beginners-guide.md) first for simple explanations of NAS, DAS, RAID, SMB, filesystems and backups.
 
-### 1. Install Raspberry Pi OS
+## How the system fits together
 
-1. Use Raspberry Pi Imager on another computer to install Raspberry Pi OS Lite
-   on the microSD card. Choose a version compatible with your Pi model.
-2. In the Imager settings, set a hostname, username, and password. Enable SSH
-   if you want to administer the Pi remotely.
-3. Boot the Pi, connect it to the router using Ethernet, and sign in locally or
-   through SSH.
-4. Update the system:
+![Planned Raspberry Pi NAS architecture](docs/images/nas-architecture.svg)
 
-   ```sh
-   sudo apt update
-   sudo apt full-upgrade
-   sudo reboot
-   ```
+### Physical connections
 
-### 2. Connect and identify the HDD
+![Physical connections between HDD, enclosure, Pi and router](docs/images/physical-connections.svg)
 
-1. With the enclosure powered off, install the HDD. Set the enclosure to a
-   single-disk or independent-disk mode according to its manual. RAID mode
-   changes may erase existing data; do not experiment with modes after storing
-   files.
-2. Connect the enclosure's power supply and USB cable, then turn it on.
-3. List the disks and persistent device names:
+The HDD sits inside the MAIWO enclosure. The enclosure connects to the Pi over USB. The Pi connects to the home router over Ethernet. The Pi and enclosure require their own appropriate power supplies.
 
-   ```sh
-   lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,FSTYPE,MOUNTPOINTS
-   ls -l /dev/disk/by-id/
-   ```
+### How file sharing works
 
-   Identify the 2 TB USB HDD and its matching whole-disk path in
-   `/dev/disk/by-id/`. Do not select the microSD card or an existing partition.
-   If the enclosure does not provide enough information to identify the disk
-   confidently, stop and check its documentation before continuing.
+![How a client accesses files on the NAS](docs/images/file-sharing-flow.svg)
 
-### 3. Format and mount the HDD
+A laptop or phone requests a shared folder through the router. The Raspberry Pi checks access permissions and reads or writes the data on the HDD.
 
-**Warning: Partitioning and formatting erase data. Continue only after verifying
-the target is the empty HDD, not the Pi's system disk or another storage device.**
+## Hardware
 
-1. Replace the placeholder below with the verified whole-disk path. Run
-   `sudo fdisk "$DISK"`, create a new GPT partition table with `g`, create one
-   partition using `n` and the default sizes, and write the changes with `w`.
-   Quit without writing with `q` if anything looks wrong.
+| Component | Selected configuration | Role | Status |
+|---|---|---|---|
+| Single-board computer | Raspberry Pi 5, 4 GB RAM | NAS host | Owned |
+| Primary storage | Seagate IronWolf, 2 TB, 3.5-inch SATA HDD | Main data disk | Selected |
+| HDD enclosure | MAIWO dual-bay USB 3.0 SATA docking station | USB-to-SATA enclosure | Selected; exact SKU to verify |
+| Boot storage | microSD card | Raspberry Pi OS | Owned / verify capacity and health |
+| Network | Ethernet to home router | Local network access | Planned |
+| NAS management | OpenMediaVault | Storage and service management | Planned |
 
-   ```sh
-   DISK=/dev/disk/by-id/REPLACE_WITH_VERIFIED_DISK_ID
-   sudo fdisk "$DISK"
-   ```
+## Target software
 
-2. Run `lsblk -f` and `ls -l /dev/disk/by-id/` again. Identify the **new
-   partition**, typically the disk's by-id name ending in `-part1`. Replace
-   the placeholder with its exact path, then create an ext4 filesystem:
+- Raspberry Pi OS Lite 64-bit on the Pi's microSD card.
+- OpenMediaVault (OMV) for NAS administration.
+- EXT4 filesystem for the data disk, managed through OMV.
+- SMB/CIFS for Windows and other local-network file sharing.
+- Immich is a possible later phase for photo/video management.
+- Tailscale or another VPN is a possible later phase for secure remote access.
 
-   ```sh
-   PARTITION=/dev/disk/by-id/REPLACE_WITH_VERIFIED_PARTITION_ID
-   sudo mkfs.ext4 -L nas-data "$PARTITION"
-   sudo blkid "$PARTITION"
-   ```
+Software versions must be checked against official installation documentation at the time of installation. Verify OS and OMV compatibility before running any installation script.
 
-3. Copy the filesystem's `UUID` value from `blkid`. Create the mount point and
-   edit the mount configuration:
+## RAID and data safety
 
-   ```sh
-   sudo mkdir -p /srv/nas
-   sudo nano /etc/fstab
-   ```
+The MAIWO product listing supplied for this project describes RAID 0, RAID 1, LARGE and NORMAL modes. The initial one-disk setup is planned for NORMAL mode, subject to confirming the switch labels and exact enclosure manual.
 
-   Add this line, replacing the placeholder with the UUID:
+![Conceptual backup strategy](docs/images/backup-3-2-1.svg)
 
-   ```fstab
-   UUID=REPLACE_WITH_UUID  /srv/nas  ext4  defaults,nofail,x-systemd.device-timeout=10  0  2
-   ```
+**RAID is not a backup.** A separate backup copy is still needed to protect against accidental deletion, malware, theft or enclosure failure. Do not change RAID modes with data on the disks.
 
-4. Mount and verify the filesystem. Check that `findmnt` shows the HDD mounted
-   at `/srv/nas` before proceeding; otherwise fix the configuration first.
+## Documentation
 
-   ```sh
-   sudo systemctl daemon-reload
-   sudo mount -a
-   findmnt -M /srv/nas
-   ```
+| Document | Description |
+|---|---|
+| [Beginner's guide](docs/07-beginners-guide.md) | Plain-language explanations and visual walkthrough |
+| [Project overview](docs/01-project-overview.md) | Goals, scope, constraints, success criteria |
+| [Hardware inventory](docs/02-hardware-inventory.md) | Selected components and verification checklist |
+| [MAIWO enclosure](docs/03-maiwo-k3527.md) | Enclosure modes, switch settings, cautions |
+| [Architecture and data flow](docs/04-architecture.md) | NAS/DAS distinction and connection design |
+| [Implementation journal](docs/05-implementation-journal.md) | Step-by-step build record and test evidence |
+| [Backup and security](docs/06-backup-security.md) | Backup, access control and remote-access principles |
 
-5. Give your logged-in user ownership of the new filesystem's root:
+## Build phases
 
-   ```sh
-   sudo chown "$USER:$(id -gn)" /srv/nas
-   sudo chmod 770 /srv/nas
-   ```
+- [ ] Phase 0 – Verify hardware model, power, cables and current OS
+- [ ] Phase 1 – Prepare Raspberry Pi OS Lite and SSH
+- [ ] Phase 2 – Install and verify OpenMediaVault
+- [ ] Phase 3 – Identify the IronWolf disk safely
+- [ ] Phase 4 – Create and mount the data filesystem through OMV
+- [ ] Phase 5 – Configure users, shared folders and SMB
+- [ ] Phase 6 – Test Windows and iPhone access
+- [ ] Phase 7 – Configure independent backup
+- [ ] Phase 8 – Evaluate Immich and secure remote access
 
-### 4. Set up a private Samba share
+A phase is only marked complete after the actual configuration and test result have been recorded.
 
-1. Install Samba and set a Samba password for your existing Linux user:
+## Safety principles
 
-   ```sh
-   sudo apt install samba
-   sudo smbpasswd -a "$USER"
-   ```
+- Identify disks by model, capacity, serial number and persistent ID; never assume a device name such as /dev/sda is the data HDD.
+- Formatting, partitioning and changing enclosure RAID modes can destroy data.
+- RAID is not a backup. Maintain a separate copy of important data.
+- Do not expose SMB or the OMV administration interface directly to the public internet.
+- Redact passwords, tokens, public IPs, serial numbers and private family information from public evidence.
+- Diagrams in this repository are conceptual illustrations, not photographs of the actual hardware.
 
-2. Edit the configuration with `sudo nano /etc/samba/smb.conf`. Add this section
-   at the end, replacing `REPLACE_WITH_LINUX_USERNAME` with your Pi username
-   (run `whoami` to check it):
+## Official references
 
-   ```ini
-   [nas]
-   path = /srv/nas
-   browseable = yes
-   read only = no
-   guest ok = no
-   valid users = REPLACE_WITH_LINUX_USERNAME
-   root preexec = /usr/bin/mountpoint -q /srv/nas
-   root preexec close = yes
-   ```
+- [Raspberry Pi documentation](https://www.raspberrypi.com/documentation/)
+- [Raspberry Pi Imager](https://www.raspberrypi.com/software/)
+- [OpenMediaVault documentation](https://docs.openmediavault.org/)
+- [OpenMediaVault installation script](https://github.com/OpenMediaVault-Plugin-Developers/installScript)
+- [GitHub Markdown image documentation](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images)
 
-3. Check the configuration and restart Samba:
+## Contributing a build report
 
-   ```sh
-   testparm
-   sudo systemctl restart smbd
-   ```
-
-4. From another device on the same network, open `\\<pi-ip-address>\nas` on
-   Windows or `smb://<pi-ip-address>/nas` on macOS/Linux. Find the Pi's IP
-   address with `hostname -I`. Sign in with the Linux username and the Samba
-   password, then test creating and reading a file.
-
-The `root preexec` check refuses new share connections if `/srv/nas` is not a
-mount point. After a reboot or disk problem, also check `findmnt -M /srv/nas`
-before writing and confirm that the correct HDD is mounted.
-
-## RAID, backups, and maintenance
-
-- A single HDD has no redundancy. If you add a second disk and choose the
-  enclosure's RAID 1 mode, both disks are mirrored and usable capacity is
-  approximately that of one disk. Follow the exact enclosure manual for
-  compatible disks, setup, failure alerts, and rebuilds. Configuring or
-  changing RAID modes can destroy existing data.
-- RAID is not a backup. Keep separate backups of important files, preferably
-  including an off-site copy, and periodically test that files can be restored.
-- Check disk health regularly. `smartmontools` can read SMART data only if the
-  enclosure's USB bridge and chosen mode pass it through; consult the enclosure
-  documentation. Monitor free space with `df -h /srv/nas`.
-- Keep the Pi updated, use strong passwords, and shut it down cleanly before
-  disconnecting storage. A UPS can reduce disruption from power failures.
-- Keep Samba on the trusted local network. For remote access, use a VPN rather
-  than exposing Samba directly to the internet.
+If you use this guide, record your exact Pi model, enclosure SKU, HDD model, OS release and OMV version. Hardware revisions and software compatibility can differ. Share corrections or improvements through an issue or pull request, and never publish passwords, serial numbers or private files.
